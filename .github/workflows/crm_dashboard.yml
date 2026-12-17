@@ -109,7 +109,7 @@ jobs:
         continue-on-error: true
         run: python crm/dashboard/export_call_outcomes.py
       - name: Pull PlusVibe numbers
-        run: python crm/scripts/collect_metrics.py --days 40 --plusvibe-only
+        run: python crm/scripts/collect_metrics.py --days 40 --since 2026-10-05 --plusvibe-only
       - name: Restore the health-check history from the private repository
         id: restore
         continue-on-error: true

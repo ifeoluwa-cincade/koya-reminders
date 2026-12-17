@@ -281,10 +281,13 @@ def historical_meetings() -> list[dict]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=31)
+    ap.add_argument("--since", help="YYYY-MM-DD: collect every day from this date (overrides a smaller --days)")
     ap.add_argument("--plusvibe-only", action="store_true",
                     help="cold email dashboard refresh: PlusVibe only, skip CloudTalk and the ~5-minute Attio pull")
     a = ap.parse_args()
     e = env()
+    if a.since:                                 # every day since tracking began (17 Dec 2026: "--days 40" dropped October and 1-6 Nov
+        a.days = max(a.days, (date.today() - date.fromisoformat(a.since)).days)   # from the page, so "last month" read 5.28% positive, PlusVibe 3.8%)
     since = date.today() - timedelta(days=a.days)
 
     print("plusvibe email stats...")
