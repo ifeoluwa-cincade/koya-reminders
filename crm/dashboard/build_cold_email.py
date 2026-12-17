@@ -61,7 +61,7 @@ def main() -> int:
         newleads = None
     npath = ROOT / "crm/dashboard/incident_notes.json"
     notes = json.loads(npath.read_text()) if npath.exists() else []
-    payload = json.dumps({"days": days, "calls_through": through,
+    payload = json.dumps({"days": days, "emailed": m.get("emailed") or {}, "calls_through": through,
                           "opps": ops.get("opps", []), "checks": ops.get("checks", []), "history": history, "outreach": outreach, "newleads": newleads, "notes": notes, "activity": ops.get("activity", []), "ops_at": ops.get("generated_at", ""),
                           "generated_at": m["snapshot"].get("generated_at", ""), "built_by": "auto" if os.environ.get("GITHUB_ACTIONS") else "manual",
                           "outreach_start": m.get("outreach_start", "")},

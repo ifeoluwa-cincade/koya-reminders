@@ -81,6 +81,41 @@ def plusvibe_days(e: dict, since: date) -> dict[str, dict]:
     return out
 
 
+
+def plusvibe_emailed_ranges(e: dict, today: date, start: str = "2026-10-05") -> dict[str, int]:
+    """Every lead emailed in a date range, counted once (new leads AND follow-ups), for the page's date presets
+    and the period before each. PlusVibe's reply rate divides by this; the old HQ rate divided replies by NEW
+    leads only (17 Dec 2026, Temi: December showed 3.97% on HQ, 0.9% in PlusVibe). Only a range read gives a
+    unique count, a sum of days counts a lead once per email. Keys are "YYYY-MM-DD|YYYY-MM-DD"."""
+    hdr = {"x-api-key": e["PLUS_VIBE_API_KEY"]}
+    st = date.fromisoformat(start)
+    t = today
+    ms = t.replace(day=1)
+    lm_end = ms - timedelta(days=1)
+    lm = (lm_end.replace(day=1), lm_end)
+    wk = t - timedelta(days=(t.weekday()))                       # the page's weeks start on Monday
+    ranges = [(t, t), (t - timedelta(days=1), t - timedelta(days=1)), (t - timedelta(days=6), t),
+              (t - timedelta(days=29), t), (wk, t), (wk - timedelta(days=7), wk - timedelta(days=1)),
+              (ms, t), lm, (t - timedelta(days=89), t), (st, t)]
+    want = set()
+    for a, b in ranges:
+        n = (b - a).days + 1
+        want.add((a, b)); want.add((a - timedelta(days=n), a - timedelta(days=1)))   # the period before, for the change arrow
+    out = {}
+    for a, b in sorted(want):
+        a = max(a, st)
+        if b < a:
+            continue
+        r = pv_get("/account/email-stats", {"workspace_id": PV_WS, "start_date": a.isoformat(),
+                                            "end_date": b.isoformat()}, hdr)
+        if r.status_code != 200:
+            continue
+        n = (r.json().get("header") or {}).get("total_contacted_count")
+        if isinstance(n, (int, float)):
+            out[f"{a.isoformat()}|{b.isoformat()}"] = int(n)
+    return out
+
+
 def cloudtalk_days(e: dict, since: date) -> dict[str, dict]:
     """Dials and real conversations per day. A dial is a call; a conversation is talking_time>0."""
     tok = base64.b64encode(
@@ -269,7 +304,12 @@ def main() -> int:
                     for k in ("dials", "conversations")}}
                 for i in range(a.days, -1, -1)]
         OUT.parent.mkdir(parents=True, exist_ok=True)
-        OUT.write_text(json.dumps({"days": days, "outreach_start": "2026-08-20", "snapshot": {
+        try:
+            emailed = plusvibe_emailed_ranges(e, date.today())
+        except Exception as ex:
+            print(f"  emailed ranges failed ({type(ex).__name__}) - the page reads them live", file=sys.stderr)
+            emailed = {}
+        OUT.write_text(json.dumps({"days": days, "emailed": emailed, "outreach_start": "2026-08-20", "snapshot": {
             "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}}, indent=1))
         print(f"wrote {OUT.relative_to(ROOT)}  ({len(days)} days, PlusVibe only)")
         return 0
@@ -311,7 +351,12 @@ def main() -> int:
             d[k] = sum(1 for e in events if e["date"] == d["date"] and e["kind"] == k)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"days": days, "snapshot": snap, "deal_events": events,
+    try:
+        emailed = plusvibe_emailed_ranges(e, date.today())
+    except Exception as ex:
+        print(f"  emailed ranges failed ({type(ex).__name__}) - the page reads them live", file=sys.stderr)
+        emailed = {}
+    OUT.write_text(json.dumps({"days": days, "emailed": emailed, "snapshot": snap, "deal_events": events,
                                "outreach_start": "2026-08-20"}, indent=1))
 
     # One file per day, ready for the dashboard artifact's database. The artifact page cannot

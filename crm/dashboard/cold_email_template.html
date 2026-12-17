@@ -1086,7 +1086,26 @@
         o[k2]+=val(i,k2); o.t[k2]+=M[k2]*wshare(k2,i);
       }
     }
+    o.emailed=emailedFor(Math.max(s,OSTART),e);
     return o;
+  }
+  // Every lead emailed in a range, counted once (new leads AND follow-ups). The reply rate divides by this, as PlusVibe does.
+  // Until 17 Dec 2026 it divided by NEW leads only, so a month of mostly follow-ups read 3.97% where PlusVibe read 0.9% (Temi).
+  // A sum of days cannot give it (a lead is counted once per email), so it is PlusVibe's own range count: baked for the presets
+  // by the hourly build (DATA.emailed), read live for any range when the page is connected, and "—" until then.
+  var EMAILED=DATA.emailed||{}, EM_LIVE={}, EM_ASK={};
+  function emailedFor(s,e){
+    if (e<s) return null;
+    var k=iso(s)+"|"+iso(e), L=EM_LIVE[k];
+    askEmailed(s,e,k);
+    return L ? L.n : (EMAILED[k]!=null ? EMAILED[k] : null);
+  }
+  function askEmailed(s,e,k){
+    if (typeof MCP==="undefined" || !MCP || EM_ASK[k]) return; EM_ASK[k]=1;
+    MCP.callTool("PlusVibe","get_analytics_stats",{workspace_id:PVWS_ID,start_date:iso(s),end_date:iso(e)},{cache:{staleTime:60000}}).then(function(r){
+      var j=pvJson(r), n=j&&j.contacted_count; if (n==null||!isFinite(+n)) return;
+      var old=EM_LIVE[k]; EM_LIVE[k]={n:+n}; if (!old||old.n!==+n) render();
+    }).catch(function(){}).then(function(){ setTimeout(function(){ delete EM_ASK[k]; },300000); });   // re-read at most every 5 minutes
   }
   function chg(cur,prev,pts){
     if (cur==null||prev==null) return '';
@@ -1127,7 +1146,7 @@
     var a=cur[den]?cur[num]/cur[den]:null, b=prv.odays===0||!prv[den]?null:prv[num]/prv[den];
     var dp=tgt<.05?2:0, v=a==null?"\u2014":(a*100).toFixed(a<.1?2:1).replace(/\.0+$/,"")+"%";
     var q=a==null?0:a/tgt, col=q>=1?"var(--up)":q>=.7?"var(--amber)":"var(--down)";
-    var none=cur.wdays===0?"No emails go out at weekends.":"No emails sent yet. Sending opens at 2 PM Lagos time on weekdays.", sub=a==null?(cur[den]?"":(den==="contacted"?(cur[num]>0?fmt(cur[num])+" repl"+(cur[num]>1?"ies":"y")+" came in. "+none:none.charAt(0).toLowerCase()+none.slice(1)):"no replies in this range")):fmt(cur[num])+" of "+fmt(cur[den])+" "+unit;
+    var none=cur.wdays===0?"No emails go out at weekends.":"No emails sent yet. Sending opens at 2 PM Lagos time on weekdays.", sub=a==null?(cur[den]==null&&den==="emailed"?"checking PlusVibe for the leads emailed":cur[den]?"":((den==="contacted"||den==="emailed")?(cur[num]>0?fmt(cur[num])+" repl"+(cur[num]>1?"ies":"y")+" came in. "+none:none.charAt(0).toLowerCase()+none.slice(1)):"no replies in this range")):fmt(cur[num])+" of "+fmt(cur[den])+" "+unit;
     var note=early&&a!=null?'<span class="chg flat" title="Replies arrive days after the email, so a short range under-counts">early</span>':'';
     return '<div class="card"><div class="ctop"><span class="cname">'+name+'</span><span class="cr">'+note+chg(a,b,true)+'</span></div>'+
       '<div class="val'+(a==null?' na':'')+'">'+v+'</div><div class="prev">'+sub+(b==null?"":" \u00b7 "+(b*100).toFixed(b<.1?2:1).replace(/\.0+$/,"")+"% "+pw)+'</div>'+
@@ -1267,7 +1286,7 @@
     var partial = R[0]<OSTART && R[1]>=OSTART;
 
     document.getElementById("top").innerHTML=card("Leads contacted","contacted",cur,prv,R,pw)+
-      (R[0]<OSTART?"":rateCard("Reply rate","replies","contacted",cur,prv,.015,"contacted",false,pw)+rateCard("Positive reply rate","positive","replies",cur,prv,.25,"replies",false,pw));
+      (R[0]<OSTART?"":rateCard("Reply rate","replies","emailed",cur,prv,.015,"leads emailed",false,pw)+rateCard("Positive reply rate","positive","replies",cur,prv,.25,"replies",false,pw));
     // Conversations and connect rate come from the call transcripts (voicemail vs a real conversation), which are only
     // processed up to CTHRU. A range that starts after it shows pending; one that straddles it uses the covered days only.
     function pending(name,tgt){ return '<div class="card"><div class="ctop"><span class="cname">'+name+'</span></div>'+
@@ -2824,7 +2843,7 @@
   };
   var TIP_NAME=[
     [/^leads contacted/i,"New people we emailed for the first time in these days. Follow-up emails are not counted"],
-    [/^reply rate/i,"Replies divided by leads contacted. Out-of-office replies are left out"],
+    [/^reply rate/i,"Replies divided by every lead emailed in the dates chosen, new leads and follow-ups, counted once: the same as PlusVibe. Out-of-office replies are left out"],
     [/^positive reply/i,"Replies from people who showed interest, divided by all replies"],
     [/^dials/i,"Calls placed from CloudTalk"],
     [/^conversations/i,"Calls where a real person talked with us. Voicemail and phone menus do not count"],
